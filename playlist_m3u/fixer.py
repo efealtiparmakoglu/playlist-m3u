@@ -108,11 +108,10 @@ def fix_playlist(
     dedupe: bool = True,
     check_files: bool = True,
 ) -> Tuple[List[Track], FixReport]:
-    """The full pipeline: resolve -> drop dead -> dedupe -> enrich -> sort."""
+    """The full pipeline: resolve -> drop dead -> dedupe -> sort -> rewrite."""
     playlist_dir = playlist_path.parent.resolve()
     report = FixReport(total=len(tracks))
     kept: List[Track] = []
-    seen: set = set()
 
     for t in tracks:
         if check_files:
@@ -121,7 +120,6 @@ def fix_playlist(
                 report.dead += 1
                 continue
         kept.append(t)
-    report.alive = len(kept)
 
     if dedupe:
         unique: List[Track] = []
@@ -134,9 +132,6 @@ def fix_playlist(
             seen_norm.add(key)
             unique.append(t)
         kept = unique
-
-    if not check_files:
-        report.alive = report.total - report.duplicates
 
     if sort_key:
         kept = sort_tracks(kept, sort_key, reverse)
@@ -151,11 +146,17 @@ def fix_playlist(
                 t.path = str(resolved)
             report.retagged += 1
 
+    if not dedupe:
+        report.alive = len(kept)
+        return kept, report
+
+    # Different source paths can refer to the same track after rewriting.
     seen_final = set()
     final: List[Track] = []
     for t in kept:
         key = dedupe_key(t)
         if key in seen_final:
+            report.duplicates += 1
             continue
         seen_final.add(key)
         final.append(t)

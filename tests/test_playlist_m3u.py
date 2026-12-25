@@ -202,5 +202,23 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rc, 1)
 
 
+class TestRepeatedTracks(unittest.TestCase):
+    def test_repeats_after_path_rewrite(self):
+        with TemporaryDirectory() as folder:
+            playlist = Path(folder) / "set.m3u"
+            (playlist.parent / "song.mp3").touch()
+            text = "song.mp3\n./song.mp3\nsong.mp3\n"
+            for check_files in (True, False):
+                with self.subTest(check_files=check_files):
+                    tracks, report = fix_playlist(
+                        parse(text), playlist, dedupe=False, check_files=check_files
+                    )
+                    self.assertEqual([t.path for t in tracks], ["song.mp3"] * 3)
+                    self.assertEqual((report.alive, report.duplicates), (3, 0))
+            tracks, report = fix_playlist(parse(text), playlist)
+            self.assertEqual(len(tracks), 1)
+            self.assertEqual((report.alive, report.duplicates), (1, 2))
+
+
 if __name__ == "__main__":
     unittest.main()
